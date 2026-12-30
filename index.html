@@ -42,6 +42,15 @@
   *,*::before,*::after { box-sizing:border-box; }
   html,body { margin:0; height:100%; overflow:hidden; background:#05070d; color:#fff; font:500 17px/1.3 var(--f); user-select:none; -webkit-user-select:none; touch-action:none; -webkit-tap-highlight-color:transparent; }
   canvas { display:block; } button,input,select { font:inherit; color:inherit; } button { cursor:pointer; border:0; background:none; padding:0; text-align:left; } [hidden] { display:none !important; } p { margin:0; }
+  #rotatePrompt { position:fixed; inset:0; z-index:10000; display:none; place-items:center; padding:24px; background:#090c16; text-align:center; }
+  #rotatePrompt > div { max-width:360px; }
+  #rotatePrompt span { display:block; margin-bottom:18px; color:var(--gold); font-size:56px; line-height:1; }
+  #rotatePrompt b { display:block; font-size:clamp(34px,10vw,52px); font-style:italic; font-weight:900; line-height:.95; }
+  #rotatePrompt p { margin-top:14px; color:var(--dim); font-size:18px; }
+  @media (orientation:portrait) and (pointer:coarse) {
+    #rotatePrompt { display:grid; }
+  }
+  @media (orientation:portrait) { body.touch #rotatePrompt { display:grid; } }
   h1,h2 { margin:0; font-style:italic; font-weight:900; line-height:.9; letter-spacing:-.01em; } h1 { font-size:clamp(56px,9vh,104px); } h2 { font-size:clamp(34px,6vh,58px); } h4 { margin:22px 0 10px; font-weight:700; font-size:14px; letter-spacing:.16em; color:var(--dim); } a { color:var(--cyan); }
   .ic { display:inline-grid; place-items:center; width:1.2em; height:1.2em; flex:none; font-style:normal; } .ic svg { width:100%; height:100%; fill:currentColor; fill-rule:evenodd; }
   .hint { font-size:15px; color:var(--dim); } small { font-size:inherit; }
@@ -302,6 +311,7 @@
   <div id="tDrift" class="tbtn">DRIFT</div><div id="tBoost" class="tbtn"><i class="ic" data-i="bolt"></i></div>
 </div>
 <div id="toast" role="status"></div>
+<div id="rotatePrompt" role="alert" aria-live="assertive"><div><span aria-hidden="true">↻</span><b>ROTATE YOUR DEVICE</b><p>Nitro Coast is designed to play in landscape.</p></div></div>
 
 <div id="ui">
   <!-- MAIN MENU -->
@@ -3469,7 +3479,7 @@ for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('clic
 $('startBtn').addEventListener('click', () => beginDrive(OPTS.at)); $('goBtn').addEventListener('click', () => beginDrive(OPTS.at, false, true)); $('pauseBtn').addEventListener('click', () => { if (UI.screen === 'play' && !state.busy) go('pause'); }); $('mapBtn').addEventListener('click', () => { if (UI.screen === 'play' && !state.busy) go('map'); }); $('evCard').addEventListener('click', () => { if (RACES.near()) RACES.start(RACES.near()); });
 $('pResume').addEventListener('click', () => go('play')); $('pRestart').addEventListener('click', () => { go('play'); RACES.retry(); }); $('pLeave').addEventListener('click', () => RACES.leave('RACE ABANDONED')); $('pQuit').addEventListener('click', quitToMenu); $('resRetry').addEventListener('click', () => { go('play'); RACES.retry(); }); $('resGo').addEventListener('click', () => RACES.leave());
 const markStart = () => document.querySelectorAll('[data-at]').forEach((x) => x.classList.toggle('on', x.dataset.at === OPTS.at)); for (const b of document.querySelectorAll('[data-at]')) b.addEventListener('click', () => { OPTS.at = b.dataset.at; applyOpts(); markStart(); }); markStart(); $('seedRnd').addEventListener('click', () => { $('seedIn').value = 1 + Math.floor(Math.random() * 999998); });
-function goFullscreen() { if (MODE.cur !== 'touch') return; TOUCH.tiltStart(); armBack(); if (!IS_TOUCH || document.fullscreenElement) return; const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen; if (rq) Promise.resolve(rq.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
+function goFullscreen() { if (MODE.cur !== 'touch') return; TOUCH.tiltStart(); armBack(); if (!IS_TOUCH) return; const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen; Promise.resolve(document.fullscreenElement || !rq ? undefined : rq.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
 function setSky() { ENV.hour = OPTS.time === 'rnd' ? Math.random() * 24 : +OPTS.time; ENV.auto = OPTS.cycle; ENV.fixed = +OPTS.weather; setWeather(ENV.fixed >= 0 ? ENV.fixed : 0, true); ENV.wTimer = 150 + Math.random() * 90; ENV.envT = 0; }
 function startSpot(kind) { // several tries, keep the best view: towers ahead and sun along the street in the city
   let best = null, bs = -1; const D = W.data.bld; for (let i = 0; i < (kind === 'city' ? 24 : 1); i++) { const s = W.spawn(kind); let v = 0; if (kind === 'city') { const a = Math.sin(s.h), b = Math.cos(s.h); for (let o = 0; o < D.length; o += 8) { const dx = D[o] - s.x, dz = D[o + 1] - s.z, f = dx * a + dz * b, l = Math.abs(dx * b - dz * a); if (f > 30 && f < 480 && l < 60) v += D[o + 5]; } v *= 0.35 + Math.abs(Math.cos(s.h - Math.atan2(ENV.sun.x, ENV.sun.z))); } if (v > bs) { bs = v; best = s; } } return best;

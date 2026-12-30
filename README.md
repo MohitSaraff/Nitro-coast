@@ -1,6 +1,6 @@
 # Nitro Coast
 
-An open-world racing game that runs in the browser. One generated island with a beach city, snowy passes, highways and desert, 20+ races, police chases, supercars and a radio station. Made by [Shivansh](https://github.com/Shivxnshjasathi).
+An open-world racing game that runs in the browser. One generated island with a beach city, snowy passes, highways and desert, 20+ races, police chases, supercars and a radio station. Airliners and a helicopter circle overhead; police react to sustained speeds above 270 km/h and pursue if you hit a patrol car. Made by [Shivansh](https://github.com/Shivxnshjasathi).
 
 It is a static site: no backend, no accounts and no build step. Any web host can serve it.
 

@@ -2613,8 +2613,10 @@ const BUILTIN = [
   { id: 'ferrari', garage: true, file: `../ferrari${['', '-lite', '-mini'][LITE]}.glb`, name: 'FERRARI 458 SPIDER', tag: '4.5 V8 · RWD · 562 hp', hp: 562, topSpeed: 325, mass: 1430, drive: 'rwd', grip: 1.38, cyl: 8, redline: 9000, slide: 1.1, rig: { length: 4.53 }, credit: { author: 'vicent091036', license: 'three.js example', url: 'https://threejs.org/examples/#webgl_materials_car' } },
   { id: 'p308', file: '../real/peugeot-308.glb', name: 'PEUGEOT 308 GT', tag: '1.6 THP · FWD · 225 hp', hp: 250, topSpeed: 248, mass: 1280, drive: 'fwd', grip: 1.18, cyl: 4, redline: 7000, gears: 6, everyday: true, credit: { author: 'kevin (ケビン)', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/2022-peugeot-308-0d9c9c265bec42678bfc269c1a8cebc3' } },
   { id: 'p206', file: '../real/peugeot-206.glb', name: 'PEUGEOT 206 RALLYE', tag: '2.0 16v · FWD · lightweight', hp: 210, topSpeed: 222, mass: 1010, drive: 'fwd', grip: 1.2, cyl: 4, redline: 7400, gears: 6, offroad: 1.22, everyday: true, credit: { author: 'Alvier', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/peugeot-206-dc25a117378545e7a804c8594aa86938' } },
-  { id: 'uno', file: '../real/fiat-uno.glb', name: 'FIAT UNO TURBO', tag: '1.4 turbo · FWD · 1990s hot hatch', hp: 175, topSpeed: 208, mass: 890, drive: 'fwd', grip: 1.12, cyl: 4, redline: 7000, gears: 5, offroad: 1.15, everyday: true, credit: { author: 'Elite engineer', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/fiat-uno-1994-7a116a0b7bb54a08aeda3587dc15e532' } },
+  { id: 'uno', file: '../real/fiat-uno.glb', name: 'FIAT UNO TURBO', tag: '1.4 turbo · FWD · 1990s hot hatch', hp: 175, topSpeed: 208, mass: 890, drive: 'fwd', grip: 1.12, cyl: 4, redline: 7000, gears: 5, offroad: 1.15, rig: { front: '-z' }, everyday: true, credit: { author: 'Elite engineer', license: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/fiat-uno-1994-7a116a0b7bb54a08aeda3587dc15e532' } },
   { id: 'vf3', file: '../real/vf3.glb', name: 'VINFAST VF 3', tag: 'Electric · city car · instant torque', hp: 190, topSpeed: 172, mass: 1090, drive: 'rwd', grip: 1.1, cyl: 0, gears: 3, offroad: 1.2, everyday: true, rig: { front: '-x', length: 3.19 }, credit: { author: 'Hoàng Huy', license: 'CC BY 4.0', url: 'models/real/LICENSE-VF3.txt' } }];
+// The auto-rigger mistakes the rear for the nose on these two bundled models.
+const TRAFFIC_FRONT_FIXES = { 'argent-25': '-z', 'vortex-50': '-z' };
 const CONTACT_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contactMat = new THREE.MeshBasicMaterial({ map: TEX.contact, color: 0x000000, transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const mkContact = () => { const m = new THREE.Mesh(CONTACT_GEO, contactMat); m.renderOrder = 0; m.position.y = 0.05; return m; };
 
@@ -2730,7 +2732,7 @@ function physicsStep(dt) {
   PARKED.step(dt, SINK);
   for (const t of TRAFFIC.list) if (t.on && t.mode === 'dyn') { t.car.step(dt, { steer: 0, thr: 0, brk: t.t > 0.35 ? 0.45 : 0, hand: false }, WAI); SINK.length = 0; PHYS.collideWorld(t.car, W, SINK, vegCell); }
   const R = RACES.rivals; for (let i = 0; i < R.length; i++) { const h = PHYS.hitCars(P, R[i].car); if (h) impact(h, R[i]); for (let j = i + 1; j < R.length; j++) PHYS.hitCars(R[i].car, R[j].car); }
-  for (const t of TRAFFIC.list) { if (!t.on) continue; const h = PHYS.hitCars(P, t.car); if (h) { TRAFFIC.hit(t); impact(h, t); if (h.v > 2) { t.near = true; POLICE.ram(); } } for (const r of R) if (PHYS.hitCars(r.car, t.car)) TRAFFIC.hit(t); for (const q of TRAFFIC.list) if (q !== t && q.on && q.mode === 'dyn' && PHYS.hitCars(q.car, t.car)) TRAFFIC.hit(t); }
+  for (const t of TRAFFIC.list) { if (!t.on) continue; const h = PHYS.hitCars(P, t.car); if (h) { TRAFFIC.hit(t); impact(h, t); if (h.v > 2) t.near = true; if (h.v > 2 || t.cop) POLICE.ram(t.cop); } for (const r of R) if (PHYS.hitCars(r.car, t.car)) TRAFFIC.hit(t); for (const q of TRAFFIC.list) if (q !== t && q.on && q.mode === 'dyn' && PHYS.hitCars(q.car, t.car)) TRAFFIC.hit(t); }
   POLICE.step(dt);
 }
 function readControls(dt) {
@@ -2981,14 +2983,64 @@ const POLICE = (() => {
     for (let i = units.length - 1; i >= 0; i--) { const u = units[i]; if (u.leave > 0 && ((u.leave -= dt) <= 0 || u.d > 260)) { u.v.hide(); units.splice(i, 1); spare.push(u); } }
     if (!on) {
       if (race) { const I = RACES.info(); if (due && RACES.phase() === 'race' && I.dist / I.goal > due) { due = 0; begin(I.goal > 6000 ? 3 : 2, 'race'); } return; }
-      const lim = SURF.cls >= 0 ? ROAD[SURF.cls].limit / 3.6 : 30, over = P.speed - Math.max(lim * 1.22, 30); notice = clamp(notice + (over > 0 ? dt * (0.45 + over * 0.035) : -dt * 0.4), 0, 9); if (over > 0) for (const c of TRAFFIC.list) if (c.cop && c.on && Math.hypot(c.car.x - P.x, c.car.z - P.z) < 90) notice += dt * 5; if (cool <= 0 && (notice > 6 || rams > 3.2)) begin(1, 'speed'); return; }
+      const over = P.speed - 270 / 3.6; notice = clamp(notice + (over > 0 ? dt * (0.45 + over * 0.035) : -dt * 0.4), 0, 9); if (over > 0) for (const c of TRAFFIC.list) if (c.cop && c.on && Math.hypot(c.car.x - P.x, c.car.z - P.z) < 90) notice += dt * 5; if (cool <= 0 && (notice > 6 || rams > 3.2)) begin(1, 'speed'); return; }
     t += dt; heat = clamp(Math.max(heat, 1 + Math.floor(t / 30) + Math.floor(hits / 5)), 1, 5); dmin = 1e9; let seen = false, live = 0; for (const u of units) if (!(u.leave > 0)) { live++; dmin = Math.min(dmin, u.d); if (u.d < 55 || (u.los && u.d < 170)) seen = true; }
     const want = Math.min(MAXU, race ? heat : [1, 2, 3, 4, 5][heat - 1]); if ((next -= dt) <= 0 && live < want) { next = 4.5; join(heat > 2 && Math.random() < 0.4 ? spot(true, 230, 330) : null); } for (const u of units) if (u.far > 5 && lost < 3 && !(u.leave > 0)) { const q = spot(false, 110, 170); if (q) { u.car.place(q.x, q.z, q.h, WAI, clamp(P.speed * 0.95, 10, 65)); u.far = 0; u.path = null; } }
     lost = seen ? Math.max(0, lost - dt * 2.5) : lost + dt; const need = 5.5 + heat * 1.2; if (P.speed < 2.4 && dmin < 9 && !P.air) bust += dt; else bust = Math.max(0, bust - dt * 1.6); if (lost > need) { escaped(); return; } if (bust > 2.6) { busted(); return; } if (RACES.phase() === 'done' || RACES.phase() === 'result') { end('escaped'); return; }
     if ((uiT -= dt) <= 0) { uiT = 0.1; $('copS').textContent = '★'.repeat(heat) + '☆'.repeat(5 - heat); const hide = lost > 0.4, b = bust > 0.2; $('copT').textContent = b ? 'BUSTED IF YOU STOP' : hide ? 'LOSING THEM' : 'PURSUIT'; const q = $('copB'); q.style.width = `${clamp(b ? bust / 2.6 : lost / need, 0, 1) * 100}%`; q.className = b ? 'b' : ''; } }
   function draw(night) { let best = null; for (const u of units) { const c = u.car, d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); u.v.root.visible = d < 700 && d > 3.1; if (!u.v.root.visible) continue; for (let i = 0; i < 4; i++) c.drop[i] = lerp(c.drop[i], clamp(-c.susp[i], -0.09, 0.075), 0.3); u.v.pose(c, d, night, true); flash(u.v, !(u.leave > 0), u.k); if (!(u.leave > 0) && (!best || d < best[1])) best = [u, d]; } for (const c of TRAFFIC.list) if (c.cop && c.on) flash(c.v, false, 0);
     if (best && best[1] < 120) { const u = best[0], q = (TIME_U.value * 2.6 + u.k * 0.37) % 1; lamp.position.set(u.car.x, u.car.y + 2, u.car.z); lamp.color.setHex(q < 0.5 ? 0xff2030 : 0x2850ff); lamp.intensity = ((q * 12 | 0) % 2 === 0 ? 90 : 0) * (0.15 + 0.85 * night); } else lamp.intensity = 0; }
-  return { units, dress, step, update, draw, clear, begin, get on() { return on; }, get heat() { return heat; }, info: () => ({ on, heat, t, lost, bust, dmin, notice, cool, hits, n: units.length }), ram: () => { rams++; }, race(e) { due = e && !e.solo && (e.type === 'street' || e.type === 'goliath' || ((e.type === 'sprint' || e.type === 'touge') && Math.random() < 0.65)) ? 0.28 + Math.random() * 0.22 : 0; }, siren: () => { let b = null; for (const u of units) if (!(u.leave > 0) && (!b || u.d < b.d)) b = u; return on && b && b.d < 260 ? { car: b.car, near: b.d < 32 } : null; } };
+  function ram(cop = false) { if (!cop) { rams++; return; } if (!OPTS.police || !state.started || RACES.active()) return; if (on) { hits++; heat = Math.min(5, heat + 1); } else begin(2, 'ram'); }
+  return { units, dress, step, update, draw, clear, begin, get on() { return on; }, get heat() { return heat; }, info: () => ({ on, heat, t, lost, bust, dmin, notice, cool, hits, n: units.length }), ram, race(e) { due = e && !e.solo && (e.type === 'street' || e.type === 'goliath' || ((e.type === 'sprint' || e.type === 'touge') && Math.random() < 0.65)) ? 0.28 + Math.random() * 0.22 : 0; }, siren: () => { let b = null; for (const u of units) if (!(u.leave > 0) && (!b || u.d < b.d)) b = u; return on && b && b.d < 260 ? { car: b.car, near: b.d < 32 } : null; } };
+})();
+
+/* ---------- ambient aircraft: low-poly 3D models orbit the player above the terrain ---------- */
+const AIRCRAFT = (() => {
+  const white = new THREE.MeshStandardMaterial({ color: 0xe7e9e9, roughness: 0.52, metalness: 0.12, flatShading: true }), blue = new THREE.MeshStandardMaterial({ color: 0x174c78, roughness: 0.48, metalness: 0.25, flatShading: true }), red = new THREE.MeshStandardMaterial({ color: 0xc84435, roughness: 0.52, metalness: 0.16, flatShading: true }), glass = new THREE.MeshStandardMaterial({ color: 0x182b3d, roughness: 0.23, metalness: 0.25, flatShading: true });
+  const add = (root, geometry, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = false; m.receiveShadow = false; root.add(m); return m; };
+  function plane(tailMat) {
+    const root = new THREE.Group(), fuselage = new THREE.CylinderGeometry(0.7, 1.15, 23, 12); fuselage.rotateX(Math.PI / 2); add(root, fuselage, white);
+    const nose = new THREE.ConeGeometry(0.72, 3.2, 12); nose.rotateX(Math.PI / 2); add(root, nose, white, 0, 0, 13.1);
+    add(root, new THREE.BoxGeometry(28, 0.24, 2.6), white, 0, -0.05, -1.2);
+    add(root, new THREE.BoxGeometry(7.5, 0.18, 1.4), tailMat, 0, 0.2, -10.2);
+    add(root, new THREE.BoxGeometry(0.22, 2.8, 1.8), tailMat, 0, 1.15, -10.5);
+    for (const x of [-5.2, 5.2]) { const engine = new THREE.CylinderGeometry(0.55, 0.7, 4.2, 8); engine.rotateX(Math.PI / 2); add(root, engine, blue, x, -0.48, -1.8); }
+    const windows = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.2, 0.11), glass, 24), dummy = new THREE.Object3D(); let i = 0;
+    for (const side of [-1, 1]) for (let z = -6.5; z <= 5.5; z += 1.1) { dummy.position.set(side * 0.78, 0.48, z); dummy.updateMatrix(); windows.setMatrixAt(i++, dummy.matrix); }
+    windows.castShadow = windows.receiveShadow = false; root.add(windows);
+    return root;
+  }
+  function helicopter() {
+    const root = new THREE.Group();
+    const body = new THREE.SphereGeometry(1, 12, 8); body.scale(1.35, 1.08, 2.15); add(root, body, blue, 0, 0, 0.2);
+    const windscreen = new THREE.SphereGeometry(1, 10, 8); windscreen.scale(0.97, 0.72, 0.76); add(root, windscreen, glass, 0, 0.25, 1.55);
+    const tail = new THREE.CylinderGeometry(0.13, 0.32, 7.5, 8); tail.rotateX(Math.PI / 2); add(root, tail, white, 0, 0.28, -4.55);
+    add(root, new THREE.BoxGeometry(0.2, 1.6, 1.5), red, 0, 0.65, -8.15);
+    for (const x of [-1, 1]) {
+      add(root, new THREE.CylinderGeometry(0.07, 0.07, 3.7, 6), white, x * 1.12, -1.25, 0, 0, 0, Math.PI / 2);
+      add(root, new THREE.BoxGeometry(0.12, 1.25, 0.12), white, x * 0.8, -0.82, 0.2, 0, 0, -x * 0.35);
+    }
+    const mast = new THREE.CylinderGeometry(0.09, 0.12, 1.05, 8); add(root, mast, white, 0, 1.45, 0);
+    const rotor = new THREE.Group(); rotor.position.y = 2; add(rotor, new THREE.BoxGeometry(15, 0.12, 0.42), white); add(rotor, new THREE.BoxGeometry(15, 0.12, 0.42), white, 0, 0, 0, 0, Math.PI / 2); root.add(rotor);
+    const tailRotor = new THREE.Group(); tailRotor.position.set(0.25, 0.45, -8.1); add(tailRotor, new THREE.BoxGeometry(0.12, 2.5, 0.16), red); add(tailRotor, new THREE.BoxGeometry(0.12, 2.5, 0.16), red, 0, 0, 0, Math.PI / 2); root.add(tailRotor);
+    root.userData.rotor = rotor; root.userData.tailRotor = tailRotor; return root;
+  }
+  const aircraft = [
+    { root: plane(red), name: 'Ambient airliner', angle: 0.4, radius: 760, altitude: 240, speed: 82, bank: 0.035 },
+    { root: plane(blue), name: 'Ambient airliner', angle: 3.2, radius: 1060, altitude: 300, speed: 94, bank: 0.025 },
+    { root: helicopter(), name: 'Ambient helicopter', angle: 1.8, radius: 490, altitude: 125, speed: 38, bank: 0.012 }
+  ];
+  for (const a of aircraft) { a.root.name = a.name; a.root.rotation.order = 'YXZ'; scene.add(a.root); }
+  function update(dt) {
+    for (const a of aircraft) {
+      a.angle += a.speed / a.radius * dt;
+      const x = P.x + Math.sin(a.angle) * a.radius, z = P.z + Math.cos(a.angle) * a.radius, targetY = W.ground(x, z) + a.altitude;
+      a.y = Number.isFinite(a.y) ? damp(a.y, targetY, 1.4, dt) : targetY;
+      a.root.position.set(x, a.y, z); a.root.rotation.set(0, a.angle + Math.PI / 2, Math.sin(a.angle * 2) * a.bank);
+      if (a.root.userData.rotor) { a.root.userData.rotor.rotation.y += dt * 34; a.root.userData.tailRotor.rotation.x += dt * 42; }
+    }
+  }
+  return { update };
 })();
 
 /* ---------- debris rigid bodies (sphere-approximated, ground = terrain/road height, kicked by the car) ---------- */
@@ -3774,7 +3826,7 @@ function simulate(dt) {
 }
 function frame(now) {
   requestAnimationFrame(frame); hzSample(now - (frame.raf || now)); frame.raf = now; if (skipFrame(now)) return; const dt = Math.min((now - last) / 1000, 1 / 20); last = now; if (dt <= 0) return; TIME_U.value += dt; SKY_T.value = TIME_U.value;
-  pollPad(dt); readControls(dt); TOUCH.frame(dt); if (!state.paused) simulate(dt); updateEnv(dt); radio.update(dt);
+  pollPad(dt); readControls(dt); TOUCH.frame(dt); if (!state.paused) simulate(dt); AIRCRAFT.update(dt); updateEnv(dt); radio.update(dt);
   if ((envHudT -= dt) <= 0) { envHudT = 0.25; const hh = Math.floor(ENV.hour), mm = Math.floor((ENV.hour % 1) * 60), w = WEATHERS[ENV.idx]; $('envInfo').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}   ${wName(w)}`; }
   fpsFrames++; fpsTime += dt; if (fpsTime >= 0.5) { const f = fpsFrames / fpsTime; hud.fps.textContent = `${Math.round(f)} FPS`; fpsFrames = 0; fpsTime = 0; dynRes(f); govern(f); }
   if ((streamT -= dt) <= 0) { streamT = 0.05; streamWorld(P.x, P.z); } else JOBS.pump(1.5); if ((lampT -= dt) <= 0) { lampT = 0.2; updateLampLights(); CITY.update(TIME_U.value); }
@@ -3787,7 +3839,7 @@ function frame(now) {
    ============================================================ */
 applyOpts(); applySettings(); radio.start();
 BOOT.stage('GROWING FORESTS', 0.72); await buildForest();
-BOOT.stage('POLISHING CARS', 0.86); await CARS.catalogue(BUILTIN); { const L = ['p308', 'p206', 'uno', 'vf3', GARAGE.car].filter((id, i, a) => CARS.cars.has(id) && a.indexOf(id) === i); let n = 0; await Promise.race([Promise.all(L.map((id) => CARS.load(id).then(() => { loadPct.textContent = `${++n}/${L.length}`; }))), sleep(20000)]); }
+BOOT.stage('POLISHING CARS', 0.86); await CARS.catalogue(BUILTIN); for (const [id, front] of Object.entries(TRAFFIC_FRONT_FIXES)) { const car = CARS.cars.get(id); if (car) car.rig = { ...car.rig, front }; } { const L = ['p308', 'p206', 'uno', 'vf3', GARAGE.car].filter((id, i, a) => CARS.cars.has(id) && a.indexOf(id) === i); let n = 0; await Promise.race([Promise.all(L.map((id) => CARS.load(id).then(() => { loadPct.textContent = `${++n}/${L.length}`; }))), sleep(20000)]); }
 if (FERRARI) { const sh = await CARS.shade(FERRARI.model); if (sh) FERRARI.model.remove(sh); compactModel(FERRARI.model, (o) => /^wheel_|^steering_wheel$/.test(o.name), new Set([FERRARI.paint.rim, FERRARI.paint.stripe, playerHeadMat, brakeMat, caliperMat])); FERRARI.model.traverse((o) => { if (o.isMesh) { o.material.side = THREE.DoubleSide; if (sh) o.castShadow = false; } }); if (sh) FERRARI.model.add(sh); }
 BOOT.stage('SHAPING THE ISLAND', 0.96); { const q = /[?&]seed=(\d+)/.exec(location.search), GOOD = [1, 2, 3], seed = clamp(q ? +q[1] : +store.get('pd_seed', 0) || GOOD[Math.floor(Math.random() * GOOD.length)], 1, 999999); await loadWorld(seed); store.set('pd_seed', seed); $('seedIn').value = seed; }
 TRAFFIC.init(); PARKED.init(); buildCredits(); setSky(); { const t0 = performance.now(); do { updateEnv(0); await nextFrame(); } while (!SKY.ready() && performance.now() - t0 < 9000); updateEnv(0); } { const s = startSpot(OPTS.at); placePlayer(s.x, s.z, s.h); UI.at = OPTS.at; } await setPlayerCar(GARAGE.car); W.surface(P.x, P.z, SURF); ENV.cold = SURF.snow > 0.5 ? 1 : 0; updateEnv(0); posePlayer(0); updateCamera(1 / 60); CAM.cut = true;

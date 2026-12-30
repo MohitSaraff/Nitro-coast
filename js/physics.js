@@ -62,9 +62,9 @@ class Car {
     /* --- engine, gearbox, brakes --- */
     this.thr = damp(this.thr, c.thr, 11, dt); this.brk = damp(this.brk, c.brk, 14, dt); this.hand = !!c.hand; this.shiftT -= dt;
     const drivenZ = fF * p.front + fR * (1 - p.front); let Fx = 0, FxF = 0, FxR = 0; this.reversing = false; this.braking = false;
-    this.boosting = !!c.boost && this.boost > 0.015 && vF > 3; this.boost = clamp(this.boost + (this.boosting ? -0.24 : 0.045) * dt, 0, 1);
+    this.boosting = !!c.boost && this.boost > 0.015 && vF > 3; this.boost = clamp(this.boost + (this.boosting ? -0.24 / (p.tank || 1) : 0.045) * dt, 0, 1);
     if (c.thr > 0.02) { if (vF < -0.5) { FxF = -1; this.braking = true; } else Fx = this.driveForce(Math.max(av, 0), this.gear) * this.thr * (this.shiftT > 0 ? 0.25 : 1); }
-    if (this.boosting) Fx += p.power * 0.34 / Math.max(22, av) * (vF < p.vmax * 1.09 ? 1 : 0);
+    if (this.boosting) Fx += p.power * 0.34 * (p.nos || 1) / Math.max(22, av) * (vF < p.vmax * 1.09 ? 1 : 0);
     // traction control: cornering gets first call on rear grip, but it backs off once the driver has provoked a slide
     const latUse = Math.abs(Math.sin(1.42 * Math.atan(10.2 * bR))) * (1 - 0.75 * slide * p.slide), limit = mu * drivenZ * 0.98 * Math.sqrt(Math.max(0.1, 1 - (0.9 * latUse) ** 2)); this.wheelspin = damp(this.wheelspin, Fx > limit && vF < 30 ? clamp(Fx / Math.max(limit, 1) - 1, 0, 1) : 0, 8, dt); Fx = Math.min(Fx, limit);
     const maxB = (mu * 1.02 * p.brake) * (fF + fR); let Fb = 0;

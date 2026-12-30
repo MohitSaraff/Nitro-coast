@@ -1,6 +1,6 @@
 /* NITRO COAST service worker: instant repeat visits and offline play.
    Change VERSION whenever you deploy new models, engine files or artwork, so players get them. */
-const VERSION = 'nitro-coast-v1';
+const VERSION = 'nitro-coast-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './js/world.js', './js/world-worker.js', './js/city.js', './js/physics.js', './js/cars.js', './music/playlist.js', './vendor/three/three.module.min.js', './fonts/barlow-condensed-latin-900-italic.woff2', './icons/icon-192.png', './boot.jpg'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));

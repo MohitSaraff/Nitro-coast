@@ -51,7 +51,8 @@ class Car {
     /* --- surface under each axle --- */
     if (!this.tick || (this.tick & 1) === 0 || !world.cheap) { world.surface(this.x + sh * p.a, this.z + ch * p.a, this.sF); world.surface(this.x - sh * p.b, this.z - ch * p.b, this.sR); } this.tick = (this.tick | 0) + 1;
     const gripOf = (s) => { let g = s.grip * (s.mat === 0 || s.mat === 6 ? 1 - 0.2 * this.wet : 1); if (s.mat !== 0 && s.mat !== 6) g = Math.min(0.97, g * p.off); return g * p.mu * p.grip; };
-    const muF = gripOf(this.sF), muR = gripOf(this.sR), drag = (this.sF.drag + this.sR.drag) / 2 / Math.max(1, p.off * p.off), mu = (muF + muR) / 2, inWater = this.sF.mat === 7 || this.sR.mat === 7;
+    // tyre load sensitivity: a tyre pressed harder grips less per kilo, so weight transfer shifts the balance (trail-braking tucks the nose, lifting off loosens the rear)
+    const sens = (f, share) => { const st = share * (m * G + dn * 0.9); return clamp(1.0 - 0.16 * (f / Math.max(st, 1) - 1), 0.82, 1.1); }, muF = gripOf(this.sF) * sens(fF, p.b / p.wb), muR = gripOf(this.sR) * sens(fR, p.a / p.wb), drag = (this.sF.drag + this.sR.drag) / 2 / Math.max(1, p.off * p.off), mu = (muF + muR) / 2, inWater = this.sF.mat === 7 || this.sR.mat === 7;
 
     /* --- steering: keyboard-friendly rate, lock limited to the angle where the front tyres still bite, counter-steer help in slides --- */
     const st = clamp(c.steer, -1, 1), rate = Math.abs(st) < 0.05 ? 9 : st * this.steer < 0 ? 9 : lerp(5.5, 3.4, clamp(sp / 60, 0, 1)); this.steer += clamp(st - this.steer, -rate * dt, rate * dt);
@@ -61,9 +62,9 @@ class Car {
     /* --- engine, gearbox, brakes --- */
     this.thr = damp(this.thr, c.thr, 11, dt); this.brk = damp(this.brk, c.brk, 14, dt); this.hand = !!c.hand; this.shiftT -= dt;
     const drivenZ = fF * p.front + fR * (1 - p.front); let Fx = 0, FxF = 0, FxR = 0; this.reversing = false; this.braking = false;
-    this.boosting = !!c.boost && this.boost > 0.015 && vF > 3; this.boost = clamp(this.boost + (this.boosting ? -0.24 : 0.045) * dt, 0, 1);
+    this.boosting = !!c.boost && this.boost > 0.015 && vF > 3; this.boost = clamp(this.boost + (this.boosting ? -0.24 / (p.tank || 1) : 0.045) * dt, 0, 1);
     if (c.thr > 0.02) { if (vF < -0.5) { FxF = -1; this.braking = true; } else Fx = this.driveForce(Math.max(av, 0), this.gear) * this.thr * (this.shiftT > 0 ? 0.25 : 1); }
-    if (this.boosting) Fx += p.power * 0.34 / Math.max(22, av) * (vF < p.vmax * 1.09 ? 1 : 0);
+    if (this.boosting) Fx += p.power * 0.34 * (p.nos || 1) / Math.max(22, av) * (vF < p.vmax * 1.09 ? 1 : 0);
     // traction control: cornering gets first call on rear grip, but it backs off once the driver has provoked a slide
     const latUse = Math.abs(Math.sin(1.42 * Math.atan(10.2 * bR))) * (1 - 0.75 * slide * p.slide), limit = mu * drivenZ * 0.98 * Math.sqrt(Math.max(0.1, 1 - (0.9 * latUse) ** 2)); this.wheelspin = damp(this.wheelspin, Fx > limit && vF < 30 ? clamp(Fx / Math.max(limit, 1) - 1, 0, 1) : 0, 8, dt); Fx = Math.min(Fx, limit);
     const maxB = (mu * 1.02 * p.brake) * (fF + fR); let Fb = 0;
@@ -98,7 +99,7 @@ class Car {
     /* --- body motion on the springs --- */
     this.vy += (Fz / m - (dn * (contact / 4)) / m - G * (this.air ? 1.12 : 1)) * dt; this.y += this.vy * dt;
     const Ip = m * 1.9, Ir = m * 0.52, hc = p.hcg; if (this.air) { this.pitchV = damp(this.pitchV, (clamp(-Math.atan2(this.vy, Math.max(sp, 6)) * 0.6, -0.3, 0.3) - this.pitch) * 1.4, 1.6, dt); this.rollV = damp(this.rollV, -this.roll * 1.2, 1.2, dt); }
-    else { this.pitchV += (Mp - m * (aX + drag * vF) * hc * grounded * 0.8) / Ip * dt; this.rollV += (Mr + m * aY * hc * grounded * 0.8) / Ir * dt; }
+    else { this.pitchV += (Mp - m * (aX + drag * vF) * hc * grounded * 1.0) / Ip * dt; this.rollV += (Mr + m * aY * hc * grounded * 1.0) / Ir * dt; }
     this.pitch = clamp(this.pitch + this.pitchV * dt, -0.9, 0.9); this.roll = clamp(this.roll + this.rollV * dt, -0.8, 0.8);
     const cy = world.ground(this.x, this.z); if (this.y < cy - 0.16) { this.y = cy - 0.16; if (this.vy < 0) this.vy *= -0.05; } // never sink through the ground
 

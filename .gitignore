@@ -1,0 +1,4 @@
+.DS_Store
+node_modules/
+# Only for playing by double click. Rebuild with: python3 models/make-offline.py
+models/assets.js

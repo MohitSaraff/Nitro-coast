@@ -1,0 +1,36 @@
+# Netlify and Cloudflare Pages response headers
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), accelerometer=(self), gyroscope=(self), gamepad=(self), screen-wake-lock=(self), fullscreen=(self)
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: no-cache
+/music/playlist.js
+  Cache-Control: no-cache
+/models/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/vendor/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/icons/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/credits.html
+  Cache-Control: no-cache
+/art/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/boot.jpg
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/og-image.jpg
+  Cache-Control: public, max-age=86400
+/music/*.mp3
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000

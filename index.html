@@ -107,7 +107,10 @@
 
   /* ---------- transition wipe ---------- */
   #fade { position:fixed; inset:0; z-index:20; pointer-events:none; overflow:hidden; } #fade i { position:absolute; top:-5%; bottom:-5%; left:-20%; width:140%; transform:translateX(-112%) skewX(-14deg); } #fade i:nth-child(1) { background:var(--gold); } #fade i:nth-child(2) { background:var(--pink); } #fade i:nth-child(3) { background:#070a14; }
-  #fade.on { pointer-events:auto; } #fade.on i { transform:skewX(-14deg); transition:transform .3s cubic-bezier(.5,0,.2,1); } #fade.on i:nth-child(2) { transition-delay:.05s; } #fade.on i:nth-child(3) { transition-delay:.1s; } #fade.out i { transform:translateX(112%) skewX(-14deg); transition:transform .38s cubic-bezier(.5,0,.2,1); } #fade.out i:nth-child(2) { transition-delay:.05s; } #fade.out i:nth-child(1) { transition-delay:.1s; }
+  #fade.on { pointer-events:auto; } #fadeTxt { position:absolute; left:0; right:0; bottom:9%; margin:0; text-align:center; color:#fff; opacity:0; transition:opacity .12s; font-family:"Barlow Condensed",Arial,sans-serif; }
+  #fadeTxt b { display:block; font-style:italic; font-weight:900; font-size:clamp(20px,3.2vw,34px); letter-spacing:.14em; } #fadeTxt small { display:block; margin-top:6px; font-size:clamp(12px,1.5vw,16px); letter-spacing:.06em; opacity:.72; padding:0 8%; }
+  #fadeTxt u { text-decoration:none; animation:fdot 1s infinite both; } #fadeTxt u:nth-child(2) { animation-delay:.18s; } #fadeTxt u:nth-child(3) { animation-delay:.36s; } @keyframes fdot { 0%,70%,100% { opacity:.15; } 35% { opacity:1; } }
+  #fade.on #fadeTxt { opacity:1; transition:opacity .25s .28s; } #fade.on i { transform:skewX(-14deg); transition:transform .3s cubic-bezier(.5,0,.2,1); } #fade.on i:nth-child(2) { transition-delay:.05s; } #fade.on i:nth-child(3) { transition-delay:.1s; } #fade.out i { transform:translateX(112%) skewX(-14deg); transition:transform .38s cubic-bezier(.5,0,.2,1); } #fade.out i:nth-child(2) { transition-delay:.05s; } #fade.out i:nth-child(1) { transition-delay:.1s; }
 
   /* ---------- menus ---------- */
   .scr { position:fixed; inset:0; z-index:10; display:flex; pointer-events:none; } .scr > * { pointer-events:auto; } .scr.shade { background:linear-gradient(100deg,rgba(6,8,18,.93),rgba(6,8,18,.72)); pointer-events:auto; overflow:auto; }
@@ -301,7 +304,7 @@
   <div id="speedo"><canvas id="cluster"></canvas><div id="surface"></div></div>
 </div>
 <button id="evCard" hidden><span class="eic"></span><span class="etx"><small></small><b></b><i></i></span><kbd>ENTER</kbd></button>
-<div id="fade"><i></i><i></i><i></i></div>
+<div id="fade"><i></i><i></i><i></i><p id="fadeTxt" aria-live="polite"><b>LOADING<u>.</u><u>.</u><u>.</u></b><small></small></p></div>
 
 <div id="touch" aria-hidden="true">
   <div id="tSteer"><i class="ic" data-i="left"></i><i class="ic" data-i="right"></i><u></u></div>
@@ -3130,7 +3133,7 @@ const EV_TYPES = {
 const RIVAL_NAMES = ['M. KOVA', 'J. REYES', 'A. LINDQVIST', 'T. OKADA', 'S. MARCHETTI', 'L. DUBOIS', 'R. SINGH', 'K. NOVAK', 'E. HARPER', 'D. SILVA', 'N. AZIZ', 'P. WEBER'];
 const fmtT = (t) => { if (!Number.isFinite(t)) return '--:--'; const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; }, nth = (n) => n + (['TH', 'ST', 'ND', 'RD'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'TH'), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Screen wipe: three slanted bars cover the picture, then sweep on out
-function fade(on) { const f = $('fade'); clearTimeout(fade.t); f.classList.remove('out'); if (on) { void f.offsetWidth; f.classList.add('on'); } else if (f.classList.contains('on')) { f.classList.remove('on'); f.classList.add('out'); fade.t = setTimeout(() => f.classList.remove('out'), 620); } }
+function fade(on, say) { const f = $('fade'); clearTimeout(fade.t); f.classList.remove('out'); if (on) { f.querySelector('small').textContent = say || TIPS[Math.floor(Math.random() * TIPS.length)]; void f.offsetWidth; f.classList.add('on'); } else if (f.classList.contains('on')) { f.classList.remove('on'); f.classList.add('out'); fade.t = setTimeout(() => f.classList.remove('out'), 620); } }
 
 // A ribbon of chevrons painted on the road ahead: blue = go, yellow = ease off, red = brake. Also used for map routes.
 const GUIDE = (() => {

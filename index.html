@@ -2757,7 +2757,41 @@ const SKID = (() => {
 })();
 
 /* ---------- pose + tyre, exhaust and nitro effects ---------- */
-const sprayAcc = new Float32Array(4), TYRE_TINT = { snow: [0.95, 0.97, 1.0], dust: [0.78, 0.6, 0.42], dirt: [0.42, 0.33, 0.22], smoke: [0.75, 0.76, 0.8], water: [0.7, 0.8, 0.9] }; let exhaustAcc = 0, nosAcc = 0;
+const sprayAcc = new Float32Array(4), TYRE_TINT = { snow: [0.95, 0.97, 1.0], dust: [0.78, 0.6, 0.42], dirt: [0.42, 0.33, 0.22], smoke: [0.75, 0.76, 0.8], water: [0.7, 0.8, 0.9] }; let exhaustAcc = 0;
+/* ---------- nitro: a jet of burning gas at each tailpipe. Blue-white core with shock diamonds, orange tip, glow on the road ---------- */
+const NITRO = (() => {
+  const U = { uTime: TIME_U, uPow: { value: 0 }, uSeed: { value: 0 } };
+  const mk = (core) => new THREE.ShaderMaterial({ uniforms: { ...U, uCore: { value: core } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false,
+    vertexShader: `uniform float uTime, uPow, uCore; varying vec2 vUv; varying float vRim;
+      void main(){ vUv = uv; float t = 1.0 - uv.y; vec3 p = position; float bulge = 1.0 + (1.0 - uCore) * 0.75 * sin(t * 3.1416) + 0.12 * sin(t * 19.0 - uTime * 46.0) * t; p.xy *= bulge;
+        p.x += sin(uTime * 37.0 + t * 9.0) * 0.035 * t * t; p.y += cos(uTime * 31.0 + t * 7.0) * 0.03 * t * t + t * t * 0.07;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 n = normalize(normalMatrix * normal); vRim = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uTime, uPow, uCore, uSeed; varying vec2 vUv; varying float vRim;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){ float t = 1.0 - vUv.y, a = vUv.x * 6.2832; vec2 q = vec2(cos(a), sin(a)) * 1.6;
+        float n = n2(q + vec2(uSeed, t * 5.0 - uTime * 22.0)) * 0.62 + n2(q * 2.3 + vec2(3.1, t * 11.0 - uTime * 41.0)) * 0.38;
+        float body = pow(1.0 - t, mix(1.25, 0.8, uCore)) * smoothstep(0.0, 0.05, t), tear = smoothstep(t * 0.95 - 0.12, t * 0.95 + 0.3, n + 0.18);
+        float diamonds = 0.55 + 0.75 * pow(0.5 + 0.5 * cos(t * 30.0 - 0.6), 3.0) * (1.0 - t);
+        vec3 hot = vec3(0.82, 0.93, 1.0) * 5.5, blue = vec3(0.1, 0.42, 1.0) * 3.2, violet = vec3(0.55, 0.22, 1.0) * 1.9, ember = vec3(1.0, 0.36, 0.06) * 1.7;
+        vec3 c = mix(hot, blue, smoothstep(0.02, 0.3, t)); c = mix(c, violet, smoothstep(0.3, 0.62, t)); c = mix(c, ember, smoothstep(0.58, 0.95, t)); c = mix(c, hot * diamonds, uCore * 0.85);
+        float edge = mix(pow(vRim, 1.6), 1.0, uCore * 0.6 + 0.15), k = body * tear * edge * uPow * (0.75 + 0.5 * n);
+        gl_FragColor = vec4(c * k, 1.0); }` });
+  const geo = (r) => new THREE.CylinderGeometry(r, r * 0.12, 1, 14, 10, true).translate(0, -0.5, 0).rotateX(Math.PI / 2), outer = geo(0.085), inner = geo(0.045), mats = [mk(0), mk(1)], jets = [];
+  for (let i = 0; i < 2; i++) { const g = new THREE.Group(); g.add(new THREE.Mesh(outer, mats[0]), new THREE.Mesh(inner, mats[1])); g.traverse((o) => { o.frustumCulled = false; o.renderOrder = 6; }); g.visible = false; player.body.add(g); jets.push(g); }
+  const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 1, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0x3b8cff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 })); pool.renderOrder = 3; pool.visible = false; player.root.add(pool);
+  const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x8fc4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 })); flare.visible = false; player.body.add(flare);
+  const lamp = LITE ? null : new THREE.PointLight(0x4f9bff, 0, 14, 1.6); if (lamp) player.body.add(lamp);
+  let pow = 0, was = false, emb = 0, pop = 0;
+  return { update(dt, on, ex, sh, ch) {
+    pow = damp(pow, on ? 1 : 0, on ? 16 : 9, dt); if (on && !was) pop = 1; was = on; pop = Math.max(0, pop - dt * 5); const vis = pow > 0.015; for (const j of jets) j.visible = vis; pool.visible = flare.visible = vis; if (lamp) lamp.intensity = pow * (26 + pop * 30); if (!vis) return;
+    U.uPow.value = pow * (1 + pop * 0.9); U.uSeed.value = Math.random() * 40; const len = (1.35 + Math.min(1.1, P.speed * 0.014)) * (0.55 + 0.45 * pow) * (0.92 + Math.random() * 0.16) * (1 + pop * 0.5), wide = 1 + pop * 0.7;
+    for (let i = 0; i < 2; i++) { const [a, b, c] = ex[i]; jets[i].position.set(a, b, c + 0.03); jets[i].scale.set(wide, wide, len); }
+    const d = player.dims; pool.position.set(0, 0.07, d.zr - 1.5); pool.material.opacity = pow * (0.16 + 0.3 * (1 - ENV.dayF)) * (0.9 + Math.random() * 0.2); flare.position.set(0, ex[0][1], d.zr - 0.12); flare.scale.setScalar((1.5 + pop * 1.6) * (0.9 + Math.random() * 0.2)); flare.material.opacity = pow * 0.55; if (lamp) lamp.position.set(0, ex[0][1] + 0.1, d.zr - 0.9);
+    emb += (26 + pop * 240) * dt; while (emb >= 1) { emb -= 1; const [a, b, c] = ex[Math.random() < 0.5 ? 0 : 1], back = 5 + Math.random() * 7, lat = (Math.random() - 0.5) * 2.2; sparkPool.emit(P.x + ch * a + sh * (c - 0.5), P.y + b, P.z - sh * a + ch * (c - 0.5), P.vx - sh * back + ch * lat, 0.4 + Math.random() * 1.6, P.vz - ch * back - sh * lat, 0.22 + Math.random() * 0.3, 0.07, 0.02, 4.0, 1.5 + Math.random() * 1.2, 0.3, 1, -5); }
+  } };
+})();
 function posePlayer(dt) {
   const sh = Math.sin(P.h), ch = Math.cos(P.h), r = player.root, night = 1 - ENV.dayF, p = P.spec; r.position.set(P.x, P.y, P.z); r.rotation.set(P.pitch, P.h, P.roll); for (let i = 0; i < 4; i++) P.drop[i] = damp(P.drop[i], clamp(-P.susp[i], -0.09, 0.075), 22, dt);
   player.inst.roll(P.spinR % 6.2832, P.steerAng, P.drop); player.inst.brake(P.braking || P.hand, night); player.inst.lights(night); const air = clamp((P.y - W.ground(P.x, P.z)) / 1.6, 0, 1); player.contact.visible = SETTINGS.contact && air < 0.9; player.contact.position.y = 0.05 - (P.y - W.ground(P.x, P.z)) * (P.air ? 1 : 0);
@@ -2769,7 +2803,7 @@ function posePlayer(dt) {
   }
   const ex = [[player.dims.W * 0.12, player.dims.H * 0.36, player.dims.zr - 0.05], [-player.dims.W * 0.12, player.dims.H * 0.36, player.dims.zr - 0.05]];
   if (SETTINGS.exhaust && sp < 16 && SURF.snow > 0.3) { exhaustAcc += (10 + CTL.thr * 26) * dt; while (exhaustAcc >= 1) { exhaustAcc -= 1; for (const [a, b, c] of ex) mistPool.emit(P.x + ch * a + sh * c, P.y + b, P.z - sh * a + ch * c, P.vx * 0.4 - sh * 1.5 + (Math.random() - 0.5) * 0.6, 0.3 + Math.random() * 0.3, P.vz * 0.4 - ch * 1.5 + (Math.random() - 0.5) * 0.6, 1 + Math.random(), 0.12, 1.1, 0.82, 0.84, 0.88, 0.22, 0.4); } }
-  if (P.boosting) { nosAcc += 70 * dt; while (nosAcc >= 1) { nosAcc -= 1; for (const [a, b, c] of ex) sparkPool.emit(P.x + ch * a + sh * c, P.y + b, P.z - sh * a + ch * c, P.vx - sh * 6 + (Math.random() - 0.5), (Math.random() - 0.5), P.vz - ch * 6 + (Math.random() - 0.5), 0.12 + Math.random() * 0.08, 0.14, 0.05, 0.6, 1.4, 4.0, 1, 0); } }
+  NITRO.update(dt, P.boosting && state.started, ex, sh, ch);
   if (P.rail > 0 && sp > 8 && Math.random() < 0.5) sparks(P.x, P.y + 0.45, P.z, 1);
 }
 const smooth01 = PHYS.smooth;

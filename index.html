@@ -1566,11 +1566,22 @@ const waterMat = new THREE.ShaderMaterial({ uniforms: WATER_U, fog: true,
     void main(){
       vec2 uv = vW.xz * uBioK + 0.5; float inside = step(max(abs(uv.x - 0.5), abs(uv.y - 0.5)), 0.499), h = mix(-18.0, texture2D(tHgt, uv).r, inside), cold = texture2D(tBio, uv).r * inside, d = distance(cameraPosition, vW), fade = 1.0 / (1.0 + d * 0.012);
       vec3 V = normalize(cameraPosition - vW); float shallow = smoothstep(-9.0, -0.4, h), t = uTime;
-      vec2 g = wave(vW.xz * 0.16, t * 0.35) * 0.5 + wave(vW.xz * 0.47 + 7.0, -t * 0.6) * 0.32 + wave(vW.xz * 1.6, t * 1.1) * 0.2 * fade; vec3 N = normalize(vec3(g.x * 0.5 * (0.25 + 0.75 * fade), 1.0, g.y * 0.5 * (0.25 + 0.75 * fade)));
-      vec3 base = mix(vec3(0.012, 0.055, 0.085), vec3(0.04, 0.2, 0.2), shallow) * (uAmb * 2.6 + 0.02); float foam = smoothstep(0.55, 0.9, shallow + vn(vW.xz * 0.22 + t * 0.12) * 0.42 - 0.18) * smoothstep(0.42, 0.75, vn(vW.xz * 0.9 - t * 0.35)) * step(-1.6, h);
+      // swell: six trains of trochoidal waves give the slope, two octaves of drifting noise add the fine chop
+      vec2 g = vec2(0.0); float crest = 0.0;
+      for (int i = 0; i < 6; i++) { float fi = float(i), a = fi * 1.31 + 0.4, k = 0.045 * pow(1.62, fi), w = sqrt(9.8 * k) * 0.55, amp = 0.34 / (1.0 + fi * 0.9); vec2 dr = vec2(cos(a), sin(a)); float ph = dot(vW.xz, dr) * k + t * w + fi * 2.1, sn = sin(ph), cs = cos(ph); g += dr * cs * amp * k * 9.0 * mix(1.0, fade, fi / 5.0); crest += (sn * 0.5 + 0.5) * amp; }
+      g += (wave(vW.xz * 0.47 + 7.0, -t * 0.6) * 0.22 + wave(vW.xz * 1.6, t * 1.1) * 0.2 * fade + wave(vW.xz * 4.3 + 3.0, -t * 1.7) * 0.12 * fade * fade) * (0.45 + 0.55 * (1.0 - shallow * 0.5));
+      vec3 N = normalize(vec3(g.x * 0.55 * (0.3 + 0.7 * fade), 1.0, g.y * 0.55 * (0.3 + 0.7 * fade)));
+      // colour by depth: sand shows through the clear shallows, then turquoise, then deep blue; light scatters through the crests
+      float depth = max(-h, 0.0), clearK = exp(-depth * 0.55), turq = exp(-depth * 0.16); vec3 lit = uAmb * 2.6 + 0.02;
+      vec3 base = mix(vec3(0.006, 0.035, 0.075), vec3(0.02, 0.26, 0.27), turq) * lit; base = mix(base, vec3(0.42, 0.4, 0.27) * lit * (0.8 + 0.4 * vn(vW.xz * 0.8 + N.xz * 2.0)), clearK * 0.62);
+      base += vec3(0.02, 0.2, 0.17) * uKeyCol * 0.09 * smoothstep(0.45, 0.95, crest) * pow(max(dot(V.xz, -normalize(uKeyDir.xz + 1e-4)), 0.0), 2.0);
+      // foam: surf lines that roll up the beach, a lace of swash at the waterline and whitecaps offshore
+      float lace = vn(vW.xz * 0.9 - t * 0.35) * 0.6 + vn(vW.xz * 2.7 + t * 0.2) * 0.4, surf = pow(0.5 + 0.5 * sin(depth * 1.5 + t * 0.85 + vn(vW.xz * 0.05) * 5.0), 7.0) * smoothstep(5.5, 0.6, depth) * smoothstep(0.25, 0.6, lace + 0.12);
+      float swash = smoothstep(0.75 + 0.35 * sin(t * 0.85 + vn(vW.xz * 0.05) * 5.0), 0.0, depth) * smoothstep(0.3, 0.55, lace + 0.2), caps = smoothstep(0.83, 0.97, crest + lace * 0.22) * smoothstep(0.5, 0.75, lace) * 0.55 * (1.0 - shallow);
+      float foam = clamp(surf + swash + caps, 0.0, 1.0) * step(-30.0, h) * inside;
       float ice = smoothstep(0.55, 0.7, cold + (vn(vW.xz * 0.05) - 0.5) * 0.3); if (ice > 0.01) { vec4 nt = texture2D(tIceN, vW.xz * 0.06); N = normalize(mix(N, vec3((nt.x - 0.5) * 0.3, 1.0, (nt.y - 0.5) * 0.3), ice)); float cov = smoothstep(0.35, 0.7, vn(vW.xz * 0.11)); base = mix(base, mix(vec3(0.06, 0.14, 0.18), vec3(0.82, 0.88, 0.95), cov) * (uAmb * 1.5 + 0.01) + nt.a * 0.12 * uAmb, ice); foam *= 1.0 - ice; }
       vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 sky = mix(uSkyHor, uSkyZen, sqrt(max(R.y, 0.0))); float F = 0.02 + 0.98 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
-      vec3 col = mix(base, sky, F * (1.0 - ice * 0.6)) + (uAmb * 1.7 + 0.01) * foam * 0.8; col += uKeyCol * (pow(max(dot(R, uKeyDir), 0.0), 420.0) * 26.0 + pow(max(dot(R, uKeyDir), 0.0), 60.0) * 0.5) * (1.0 - ice * 0.7);
+      float sd = max(dot(R, uKeyDir), 0.0); vec3 col = mix(base, sky, F * (1.0 - ice * 0.6) * (1.0 - foam * 0.8)); col = mix(col, (uAmb * 2.4 + uKeyCol * 0.22 + 0.01) * (0.8 + 0.2 * lace), foam * 0.85); col += uKeyCol * (pow(sd, 520.0) * 30.0 + pow(sd, 90.0) * 1.4 + pow(sd, 14.0) * 0.12) * (1.0 - ice * 0.7) * (1.0 - foam);
       gl_FragColor = vec4(col, 1.0);
       #include <fog_fragment>
     }` });
